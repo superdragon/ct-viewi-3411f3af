@@ -17,7 +17,8 @@ export type ContextScope = {
     slots?: Slots,
     refs?: { [key: string]: boolean },
     keep?: boolean, // do not dispose
-    disposed?: boolean // disposed
+    disposed?: boolean, // disposed
+    navToken?: number // navigation token for cancellation tracking
 }
 
 export type ContextReason = 'if' | 'elseif' | 'else' | 'foreach' | 'forItem' | 'dynamic' | 'slot' | 'component' | string

@@ -7,7 +7,7 @@ import { makeGlobal } from "./core/component/makeGlobal";
 import { delay } from "./core/di/delay";
 import { register } from "./core/di/register";
 import { setUp } from "./core/di/setUp";
-import { handleUrl } from "./core/router/handleUrl";
+import { navigate } from "./core/router/navigate";
 import { watchLinks } from "./core/router/watchLinks";
 import { Viewi as ViewiApp } from "./core/viewi";
 
@@ -51,5 +51,5 @@ window.ViewiApp[resources.name] = ViewiApp;
     makeGlobal();
     ViewiApp.register = { ...components, ...register, ...functions };
     watchLinks();
-    handleUrl(location.href);
+    navigate({ href: location.href, source: 'initial', forward: true, replace: true });
 })();

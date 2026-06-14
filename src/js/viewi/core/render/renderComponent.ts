@@ -15,8 +15,9 @@ import { ContextScope } from "../lifecycle/contextScope";
 import { globalScope } from "../di/globalScope";
 import { HtmlNodeType } from "../node/htmlNodeType";
 import { IRenderable } from "./iRenderable";
+import { isCurrentToken } from "../router/navToken";
 
-export function renderComponent(target: HtmlNodeType, name: string, props?: PropsContext, slots?: Slots, hydrate = false, insert = false, params: { [key: string]: any } = {}): ContextScope {
+export function renderComponent(target: HtmlNodeType, name: string, props?: PropsContext, slots?: Slots, hydrate = false, insert = false, params: { [key: string]: any } = {}, navToken: number = 0): ContextScope {
     if (!(name in componentsMeta.list)) {
         throw new Error(`Component ${name} not found.`);
     }
@@ -25,7 +26,7 @@ export function renderComponent(target: HtmlNodeType, name: string, props?: Prop
     }
     const info = componentsMeta.list[name];
     if (info.override) {
-        return renderComponent(target, info.override, props, slots, hydrate, insert, params);
+        return renderComponent(target, info.override, props, slots, hydrate, insert, params, navToken);
     }
     const root = info.nodes;
     const renderable = target && root;
@@ -88,7 +89,8 @@ export function renderComponent(target: HtmlNodeType, name: string, props?: Prop
         lastComponent: { instance },//props ? props.scope.lastComponent : null,
         counter: 0,
         parent: props ? props.scope : undefined,
-        slots: slots
+        slots: slots,
+        navToken: navToken || undefined
     };
 
     props && (props.scope.children[scopeId] = scope);
@@ -246,7 +248,11 @@ export function renderComponent(target: HtmlNodeType, name: string, props?: Prop
         }
     }
     if (info.hooks && info.hooks.rendered) {
-        setTimeout(function () { (instance as any).rendered(); }, 0);
+        const renderToken = scope.navToken ?? 0;
+        setTimeout(function () {
+            if (renderToken > 0 && !isCurrentToken(renderToken)) return;
+            (instance as any).rendered();
+        }, 0);
     }
     return scope;
 }

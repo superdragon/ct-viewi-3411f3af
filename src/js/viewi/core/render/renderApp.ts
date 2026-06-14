@@ -10,6 +10,8 @@ import { IMiddleware } from "../lifecycle/imiddleware";
 import { HtmlNodeType } from "../node/htmlNodeType";
 import { delayRenderQueue } from "../portal/delayRenderQueue";
 import { renderComponent } from "./renderComponent";
+import { isCurrentToken } from "../router/navToken";
+import { handleUrl } from "../router/handleUrl";
 
 const lazyRecords = {};
 
@@ -17,9 +19,16 @@ export function renderApp(
     name: string,
     params: { [key: string]: any },
     target?: HtmlNodeType,
-    onAccept?: { func: (href: string, forward: boolean) => void, href: string, forward: boolean },
+    onAccept?: { func: (href: string, forward: boolean) => void, href: string, forward: boolean, token?: number },
     skipMiddleware?: boolean
 ) {
+    const token = onAccept?.token ?? 0;
+
+    // Stale navigation check (critical for lazy load and middleware callbacks)
+    if (token > 0 && !isCurrentToken(token)) {
+        return;
+    }
+
     globalScope.cancel = false;
     // console.time('renderApp');
     if (!(name in componentsMeta.list)) {
@@ -33,6 +42,10 @@ export function renderApp(
         injectScript(scriptUrl);
         delay.postpone(info.lazy, function () {
             lazyRecords[info.lazy!] = true;
+            // Stale check after lazy load completes
+            if (token > 0 && !isCurrentToken(token)) {
+                return;
+            }
             renderApp(name, params, target, onAccept, skipMiddleware);
         });
         return;
@@ -53,6 +66,10 @@ export function renderApp(
         let current = -1;
         const context = {
             next: function (allow: boolean = true) {
+                // Stale navigation check inside middleware chain
+                if (token > 0 && !isCurrentToken(token)) {
+                    return;
+                }
                 globalAllow = allow;
                 current++;
                 if (globalAllow && current < total) {
@@ -80,22 +97,63 @@ export function renderApp(
         onAccept.func(onAccept.href, onAccept.forward);
     }
     globalScope.layout = info.parent!;
-    globalScope.lastIteration = globalScope.iteration;
-    globalScope.iteration = {};
-    globalScope.scopedContainer = {};
-    globalScope.located = {};
-    globalScope.rootScope = renderComponent(target ?? document, name, undefined, {}, hydrate, false, params);
-    let delayedRenderAction: Function | undefined = undefined;
-    while ((delayedRenderAction = delayRenderQueue.pop())) {
-        delayedRenderAction();
-    }
-    globalScope.hydrate = false; // TODO: scope managment function
-    for (let name in globalScope.lastIteration) {
-        if (!(name in globalScope.iteration)) {
-            globalScope.lastIteration[name].scope.keep = false;
+
+    // Save state BEFORE render for error recovery
+    const previousScope = globalScope.rootScope;
+    const previousIteration = globalScope.lastIteration;
+    const previousIterationId = globalScope.iterationId;
+
+    try {
+        globalScope.lastIteration = globalScope.iteration;
+        globalScope.iteration = {};
+        globalScope.scopedContainer = {};
+        globalScope.located = {};
+        globalScope.rootScope = renderComponent(target ?? document, name, undefined, {}, hydrate, false, params, token);
+        let delayedRenderAction: Function | undefined = undefined;
+        while ((delayedRenderAction = delayRenderQueue.pop())) {
+            delayedRenderAction();
         }
+        globalScope.hydrate = false; // TODO: scope managment function
+        for (let name in globalScope.lastIteration) {
+            if (!(name in globalScope.iteration)) {
+                globalScope.lastIteration[name].scope.keep = false;
+            }
+        }
+        lastScope && dispose(lastScope);
+    } catch (err) {
+        // RENDER FAILURE: restore previous state so old page remains visible
+        globalScope.rootScope = previousScope;
+        globalScope.lastIteration = previousIteration;
+        globalScope.iterationId = previousIterationId;
+
+        document.dispatchEvent(new CustomEvent('viewi:render-error', {
+            detail: {
+                error: err,
+                component: name,
+                href: onAccept?.href,
+                retry: function () {
+                    handleUrl(onAccept?.href ?? location.href, true, true);
+                }
+            }
+        }));
+        console.error('[Viewi] Render error for component:', name, err);
+
+        // Optional: render error component if configured
+        const errorComponent = componentsMeta.config.errorComponent;
+        if (errorComponent && errorComponent in componentsMeta.list) {
+            try {
+                renderComponent(
+                    target ?? document, errorComponent, undefined, {},
+                    false, false,
+                    { error: err, href: onAccept?.href },
+                    token
+                );
+            } catch (e) {
+                console.error('[Viewi] Error component also failed:', e);
+            }
+        }
+        return;
     }
-    lastScope && dispose(lastScope);
     // console.log(anchors);
     // return;
 

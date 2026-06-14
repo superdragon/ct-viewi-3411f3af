@@ -145,6 +145,8 @@ class Router
             if ($method === $item->method || $item->method === '*') {
                 $params = [];
                 $valid = true;
+                // Shallow copy to prevent mutation of the route definition
+                $wheres = $item->wheres;
                 $targetUrl = trim($item->url, '/');
                 $targetParts = explode('/', $targetUrl);
                 $pi = 0;
@@ -184,10 +186,10 @@ class Router
                             $paramName = preg_replace('/<([^>]+)>/', '', $paramName);
 
                             // print_r($matches);
-                            $item->wheres[$paramName] = $matches[1];
+                            $wheres[$paramName] = $matches[1];
                         }
-                        if (isset($item->wheres[$paramName])) {
-                            $regex = '/' . $item->wheres[$paramName] . '/';
+                        if (isset($wheres[$paramName])) {
+                            $regex = '/' . $wheres[$paramName] . '/';
                             if (preg_match($regex, $parts[$pi]) === 0) {
                                 $valid = false;
                                 break;

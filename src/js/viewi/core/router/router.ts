@@ -42,6 +42,8 @@ export class Router {
             const params = {};
             let valid = true;
             const item = this.routes[k];
+            // Shallow copy to prevent mutation of the route definition
+            const routeWheres = { ...item.wheres };
             const targetUrl = item.url.replace(this.trimExpr, '');
             const targetParts = targetUrl.split('/');
             let pi = 0;
@@ -77,16 +79,15 @@ export class Router {
                         const matches = /<([^>]+)>/.exec(paramName);
                         if (matches) {
                             paramName = paramName.replace(/<([^>]+)>/g, '');
-                            item.wheres[paramName] = matches[1];
+                            routeWheres[paramName] = matches[1];
                         }
                     }
-                    if (item.wheres[paramName]) {
-                        const regex = new RegExp(item.wheres[paramName], 'g');
+                    if (routeWheres[paramName]) {
+                        const regex = new RegExp(routeWheres[paramName]);
                         if (!regex.test(parts[pi])) {
                             valid = false;
                             break;
                         }
-                        regex.lastIndex = 0;
                         // test for "/"
                         if (regex.test('/')) { // skip to the end
                             skipAll = true;

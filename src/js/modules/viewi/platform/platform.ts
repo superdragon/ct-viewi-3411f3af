@@ -1,6 +1,7 @@
 import { componentsMeta } from "../../../viewi/core/component/componentsMeta";
 import { factory } from "../../../viewi/core/di/factory";
-import { handleUrl, onUrlUpdate } from "../../../viewi/core/router/handleUrl";
+import { onUrlUpdate } from "../../../viewi/core/router/handleUrl";
+import { navigate } from "../../../viewi/core/router/navigate";
 
 class Platform {
     browser: true = true;
@@ -14,7 +15,7 @@ class Platform {
     }
 
     redirect(url: string) {
-        handleUrl(url, true, true);
+        navigate({ href: url, source: 'programmatic', forward: true, clean: true });
     }
 
     navigateBack() {
