@@ -61,6 +61,31 @@ class Platform
         $callback();
     }
 
+    // Recoverable navigation error channel. Server-side rendering has no client
+    // error UI, so this is a no-op; paired with the client for the JS contract.
+    public function onNavigationError($callback)
+    {
+        // only client-side
+    }
+
+    // Replay the last navigation. Client-side only; no-op during SSR.
+    public function retry()
+    {
+        // only client-side
+    }
+
+    // SPA navigation payload. On the server this reflects the current request so
+    // non-GET form handlers read the same { method, body, query } shape as the client.
+    public function getNavigationData()
+    {
+        $request = $this->engine->getRequest();
+        return [
+            'method' => $request?->method,
+            'body' => $request?->body,
+            'query' => $request?->getQueryParams(),
+        ];
+    }
+
     // server-side only
     public function app()
     {

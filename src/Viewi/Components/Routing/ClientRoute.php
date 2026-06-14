@@ -43,6 +43,21 @@ class ClientRoute
         return $this->platform->getQueryParams();
     }
 
+    public function onNavigationError($callback)
+    {
+        $this->platform->onNavigationError($callback);
+    }
+
+    public function retry()
+    {
+        $this->platform->retry();
+    }
+
+    public function getNavigationData()
+    {
+        return $this->platform->getNavigationData();
+    }
+
     public function urlWatcher(): Subscriber
     {
         return $this->urlUpdateSubscriber;

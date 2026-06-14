@@ -8,6 +8,7 @@ import { resolve } from "../di/resolve";
 import { IHttpInterceptor } from "./iHttpInterceptor";
 import { IRequestHandler } from "./iRequestHandler";
 import { IResponseHandler } from "./iResponseHandler";
+import { globalScope } from "../di/globalScope";
 
 const interceptResponses = function (response: Response, callback, interceptorInstances: IHttpInterceptor[]) {
     const total = interceptorInstances.length;
@@ -55,6 +56,10 @@ class HttpClient {
         const resolver = new Resolver(function (callback) {
             try {
                 const state = getScopeState();
+                // Capture the navigation epoch this request is issued in. If a newer
+                // navigation starts before the async response arrives, the result is
+                // dropped (below) so it can't write into the page the user moved to.
+                const issuedNavId = globalScope.navigationId;
                 const request = new Request(url, method, headers, body);
                 let current = -1;
                 const total = $this.interceptors.length;
@@ -70,6 +75,11 @@ class HttpClient {
                             return;
                         } else {
                             runRequest(function (response: Response) {
+                                if (issuedNavId !== globalScope.navigationId) {
+                                    // A newer navigation superseded this request. Drop the
+                                    // stale result instead of writing it back to the DOM.
+                                    return;
+                                }
                                 interceptResponses(response, callback, interceptorInstances);
                             }, request.method, request.url, request.body, request.headers);
                         }

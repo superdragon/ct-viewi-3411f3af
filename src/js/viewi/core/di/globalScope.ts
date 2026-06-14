@@ -20,6 +20,7 @@ type GlobalScope = {
     layout: string,
     cancel: boolean,
     cancelIterationId: number,
+    navigationId: number,
 }
 
 export const globalScope: GlobalScope = {
@@ -32,5 +33,6 @@ export const globalScope: GlobalScope = {
     lastIteration: {},
     layout: '',
     cancel: false,
-    cancelIterationId: 0
+    cancelIterationId: 0,
+    navigationId: 0
 }

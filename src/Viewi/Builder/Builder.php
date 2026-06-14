@@ -177,6 +177,9 @@ class Builder
         $this->noJsNamespaces = $config->noJsNamespace;
         $this->jsTranspiler->setSkipNamespaces(array_merge($this->noJsNamespaces, $this->ignoreNamespaces));
         $this->publicConfig = $publicConfig;
+        // Forward router options to the client `_config.router` (single source of
+        // truth for opt-in router behavior such as sameRouteReplace).
+        $this->publicConfig['router'] = $config->router;
         // $includes will be shaken if not used in the $entryPath
         // 1. collect available components
         // 2. transpile to js and collect uses, props, methods and paths

@@ -26,7 +26,8 @@ class AppConfig
      * @param string[] $lazyLoadNamespace Lazy load namespace list (start with)
      * @param string[] $ignoreNamespace Do not process items for this namespace list (start with)
      * @param string[] $noJsNamespace Do not build JavaScript version for this namespace list (start with)
-     * @return void 
+     * @param array $router Router options forwarded to the client (e.g. ['sameRouteReplace' => true])
+     * @return void
      */
     public function __construct(
         public string $name = 'default',
@@ -49,6 +50,7 @@ class AppConfig
         public array $ignoreNamespace = [],
         public array $noJsNamespace = [],
         public array $packages = [],
+        public array $router = [],
     ) {}
 
     /**
@@ -218,6 +220,18 @@ class AppConfig
     public function use($package): self
     {
         $this->packages[] = $package;
+        return $this;
+    }
+
+    /**
+     * Set router options forwarded to the client `_config.router`.
+     * Merges with any previously set options.
+     * @param array $options e.g. ['sameRouteReplace' => true]
+     * @return AppConfig
+     */
+    public function router(array $options): self
+    {
+        $this->router = array_merge($this->router, $options);
         return $this;
     }
 }

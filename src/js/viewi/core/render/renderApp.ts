@@ -9,6 +9,8 @@ import { dispose } from "../lifecycle/dispose";
 import { IMiddleware } from "../lifecycle/imiddleware";
 import { HtmlNodeType } from "../node/htmlNodeType";
 import { delayRenderQueue } from "../portal/delayRenderQueue";
+import { emitNavigationError } from "../router/navigationState";
+import { retryNavigation } from "../router/navigate";
 import { renderComponent } from "./renderComponent";
 
 const lazyRecords = {};
@@ -17,13 +19,20 @@ export function renderApp(
     name: string,
     params: { [key: string]: any },
     target?: HtmlNodeType,
-    onAccept?: { func: (href: string, forward: boolean) => void, href: string, forward: boolean },
+    onAccept?: { func: (href: string, forward: boolean, replace?: boolean) => void, href: string, forward: boolean, replace?: boolean },
     skipMiddleware?: boolean
 ) {
     globalScope.cancel = false;
     // console.time('renderApp');
     if (!(name in componentsMeta.list)) {
-        throw new Error(`Component ${name} not found.`);
+        // Recoverable: keep the current page, report instead of throwing.
+        emitNavigationError({
+            href: onAccept ? onAccept.href : location.href,
+            type: 'render',
+            error: new Error(`Component ${name} not found.`),
+            retry: retryNavigation
+        });
+        return;
     }
     const info = componentsMeta.list[name];
     if (info.lazy && !(info.lazy in lazyRecords)) {
@@ -76,47 +85,60 @@ export function renderApp(
         context.next(true);
         return;
     }
-    if (onAccept) {
-        onAccept.func(onAccept.href, onAccept.forward);
-    }
     globalScope.layout = info.parent!;
-    globalScope.lastIteration = globalScope.iteration;
-    globalScope.iteration = {};
-    globalScope.scopedContainer = {};
-    globalScope.located = {};
-    globalScope.rootScope = renderComponent(target ?? document, name, undefined, {}, hydrate, false, params);
-    let delayedRenderAction: Function | undefined = undefined;
-    while ((delayedRenderAction = delayRenderQueue.pop())) {
-        delayedRenderAction();
-    }
-    globalScope.hydrate = false; // TODO: scope managment function
-    for (let name in globalScope.lastIteration) {
-        if (!(name in globalScope.iteration)) {
-            globalScope.lastIteration[name].scope.keep = false;
+    try {
+        globalScope.lastIteration = globalScope.iteration;
+        globalScope.iteration = {};
+        globalScope.scopedContainer = {};
+        globalScope.located = {};
+        globalScope.rootScope = renderComponent(target ?? document, name, undefined, {}, hydrate, false, params);
+        let delayedRenderAction: Function | undefined = undefined;
+        while ((delayedRenderAction = delayRenderQueue.pop())) {
+            delayedRenderAction();
         }
-    }
-    lastScope && dispose(lastScope);
-    // console.log(anchors);
-    // return;
+        globalScope.hydrate = false; // TODO: scope managment function
+        for (let name in globalScope.lastIteration) {
+            if (!(name in globalScope.iteration)) {
+                globalScope.lastIteration[name].scope.keep = false;
+            }
+        }
+        lastScope && dispose(lastScope);
+        // console.log(anchors);
+        // return;
 
-    // Clean up unhydrated content
-    if (hydrate) {
-        for (let a in anchors) {
-            const anchor = anchors[a];
-            // clean up what's left
-            if (anchor.target.nodeName !== 'HEAD' && anchor.target.nodeName !== 'BODY') {
-                for (let i = anchor.target.childNodes.length - 1; i >= anchor.current + 1; i--) {
-                    anchor.target.childNodes[i].remove();
+        // Clean up unhydrated content
+        if (hydrate) {
+            for (let a in anchors) {
+                const anchor = anchors[a];
+                // clean up what's left
+                if (anchor.target.nodeName !== 'HEAD' && anchor.target.nodeName !== 'BODY') {
+                    for (let i = anchor.target.childNodes.length - 1; i >= anchor.current + 1; i--) {
+                        anchor.target.childNodes[i].remove();
+                    }
+                }
+                // clean up not matched
+                for (let i = anchor.invalid.length - 1; i >= 0; i--) {
+                    anchor.target.childNodes[anchor.invalid[i]].remove();
                 }
             }
-            // clean up not matched
-            for (let i = anchor.invalid.length - 1; i >= 0; i--) {
-                anchor.target.childNodes[anchor.invalid[i]].remove();
-            }
         }
+    } catch (renderError) {
+        // Structural render failed: keep what's already on screen, surface a
+        // recoverable error, and do NOT commit history/URL for this navigation.
+        emitNavigationError({
+            href: onAccept ? onAccept.href : location.href,
+            type: 'render',
+            error: renderError,
+            retry: retryNavigation
+        });
+        return;
+    }
+
+    // Commit URL/history only after a successful render. Previously this ran
+    // before rendering, leaving the URL changed even when the navigation failed
+    // or was superseded.
+    if (onAccept) {
+        onAccept.func(onAccept.href, onAccept.forward, onAccept.replace);
     }
     // console.timeEnd('renderApp');
-    // console.timeLog('renderApp');
-    // console.timeEnd('renderApp');
-    // console.log(globalScope);
 }
